@@ -22,6 +22,7 @@ import {
   type NoSplit,
   type SplitPart,
   type Taken,
+  type Unit,
 } from "./shape.js";
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -46,6 +47,8 @@ export interface SplitFinding {
     readonly importers: number;
     /** Names it would import back from the file it leaves. */
     readonly usesLeft: number;
+    /** First and last line (1-based) of each unit it takes, in file order. */
+    readonly spans: readonly (readonly [number, number])[];
   }[];
 }
 
@@ -342,6 +345,10 @@ export function findMess(
         lines: part.lines,
         importers: part.importers,
         usesLeft: part.usesLeft,
+        spans: part.units.map((at): [number, number] => {
+          const unit = syntax.units[at] as Unit;
+          return [unit.start, unit.end];
+        }),
       })),
     });
     for (const size of [linesLeft, ...split.parts.map((part) => part.lines)]) {

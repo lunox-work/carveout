@@ -27,6 +27,7 @@ import {
 } from "./model.js";
 
 export { headline, renderSeamsHtml } from "./html.js";
+export { publicEntries } from "./detector.js";
 export { parseProposal } from "./model.js";
 export type { CopiesFinding, DetectorFinding, UnusedDependencyFinding, UnusedExportFinding, UnusedFileFinding } from "./detector.js";
 export type { CrowdedFolder, FolderGroup } from "./folders.js";

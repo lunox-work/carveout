@@ -316,6 +316,15 @@ test("the findings on a repository: a split, a chain of re-exports, a giant func
     [["src/text-print.ts", ["print"], 2]],
   );
   assert.equal(split.linesLeft, split.lines - (split.parts[0]?.lines ?? 0));
+  assert.deepEqual(
+    split.parts[0]?.spans,
+    [
+      [69, 101],
+      [102, 134],
+      [135, 135],
+    ],
+    "indent, line and print: the lines an applier moves",
+  );
   assert.ok(seams.mess.after.largeFileLines < seams.mess.before.largeFileLines);
   assert.equal(seams.mess.before.giantFunctionLines, 212);
   assert.equal(mess.shapes.get("src/text.ts"), "units");
