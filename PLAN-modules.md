@@ -1,13 +1,14 @@
 # Plan: clean up a tangled repository
 
-Status on 2026-11-29: Phases 0 and 1 are done, uncommitted. Phase 2 ran
+Status on 2026-11-29: Phases 0 to 3 are committed in carveout
+(`c822ed8`); Phase 4 is being built in `public/unspaghetti`. Phase 2 ran
 and failed two bars (G2, G3). The owner then widened the aim from modules
 to every kind of mess: spaghetti, lasagna, ravioli and other
 anti-patterns. This file is revised for that aim after reading the
 published evidence and surveying the ten Phase 2 repositories; both are in
 `experiments/PLAN-modules.md`. Phase 3 was built the same day: all seven
-steps (below), uncommitted, 295 tests passing. The owner said to start;
-the defaults taken for the open questions are marked there. The product name is open. Background and
+steps (below). The owner said to start; the defaults taken for the open
+questions are marked there. The product name is unspaghetti. Background and
 the market check are in `lunox-work/IDEAS.md` (row 1) and its research
 page. Delete this file when the work lands.
 
@@ -75,11 +76,11 @@ Passing tests is not proof: 19 to 35% of model refactorings change
 behaviour and about a fifth of those pass the existing tests. So checks
 rise with how much of the edit a model writes.
 
-| Tier | Who writes the edit                                                              | Checks before the change is kept                                                  |
-| ---- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| A    | The engine. Text moves unchanged or is deleted                                   | Typecheck, covering tests by totals, `gate`, each package entry exports as before |
-| B    | The model picks the lines and the names; TypeScript's refactoring makes the edit | Tier A, and a test covers the changed lines; with no cover there is no change     |
-| C    | The model                                                                        | Tier B, and tests written without sight of the change. Off unless asked for       |
+| Tier | Who writes the edit                                                              | Checks before the change is kept                                              |
+| ---- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| A    | The engine. Text moves unchanged or is deleted                                   | Typecheck, tests by totals, each package entry exports as before              |
+| B    | The model picks the lines and the names; TypeScript's refactoring makes the edit | Tier A, `gate`, and a test covers the changed lines; with no cover, no change |
+| C    | The model                                                                        | Tier B, and tests written without sight of the change. Off unless asked for   |
 
 ## Rules for the loop
 
@@ -226,10 +227,44 @@ A skill and a thin CLI. Depends on carveout at an exact version.
   findings and the plan only. A typecheck-only mode can exist but must be
   labelled as weaker in its output.
 
+**Status 2026-11-29: Tier A built** in `public/unspaghetti` (`plan`,
+`apply`, the skill; 9 tests). carveout gained `spans` on split parts and
+exports `publicEntries`. Exploratory runs on the Phase 2 clones, not
+registered:
+
+- **visual-notes, applied with fallow:** 15 kept, 4 undone, one commit
+  each, the tree clean after every undo. Unused exports 70 → 8, as
+  predicted. A fresh plan proposes nothing not tried.
+- **Undone, all correctly:**
+  - a dependency removal: with the packages hidden, 3 tests failed, so
+    fallow's "unused" was wrong;
+  - two folder moves: a test reads `src/…-storyboard.ts` by path.
+- **`gate` left Tier A.** Its first run held all 4 of those steps for
+  rewritten test imports, `package.json`, and an existing `@ts-ignore` at
+  a new path. A Tier A edit only moves text and rewrites imports, so
+  `gate` is now a Tier B check.
+- **Splits, dry run on tsx, sedon and sparkset:**
+  - 4 of 5 made; no new type error besides packages not installed;
+  - sparkset's `sidebar.tsx` refused: a staying statement
+    (`X.displayName = …`) uses a moved name. carveout's units should attach
+    such statements to their declaration.
+- **Splits export a lot back.** tsx's part imports 15 names from the file
+  it left. Nothing bounds `usesLeft` yet.
+
+Open: Tier B (extracts, through TypeScript's refactorings, `gate` on),
+needed for R4; ranking by change history.
+
 ## The next registered run (draft, to confirm)
 
 On ten new repositories picked by the Phase 2 rule; the first ten have
 been looked at too closely to test on.
+
+The tidy list, written 2026-11-29 before any is measured (the owner said
+Claude writes it): mswjs/msw, pmndrs/jotai, pmndrs/zustand, sindresorhus/ky,
+unjs/h3, unjs/ofetch, unjs/unstorage, remeda/remeda, elysiajs/elysia,
+egoist/tsup. h3, ofetch and tsup were on the first list but never
+measured. The messy half comes from the Phase 2 search, skipping every
+repository named in `experiments/PLAN-modules.md`.
 
 | Bar | Pass when                                                                                                           |
 | --- | ------------------------------------------------------------------------------------------------------------------- |
@@ -249,8 +284,8 @@ does not reach.
 
 ## Phase 5: name, README and launch
 
-- Choose the name. The research page asks whether to keep "-anything" or
-  name the launch for its output.
+- The name is **unspaghetti** (the owner, 2026-11-29), in
+  `public/unspaghetti`.
 - README in the format of `viral-readme-format`: the hook, a before and
   after drawing as the hero, four numbers from the registered run,
   install. Long text goes to `docs/REFERENCE.md`.
@@ -279,8 +314,8 @@ changed:
 1. **Which detector to read** for unused code and copies: fallow, for one
    typed output with stable finding ids. Its risk: it is young and its
    roadmap aims at this same loop. knip with jscpd is the alternative.
-2. **The draft bars above** as written. Who writes the tidy list for the
-   new ten is still open.
+2. **The draft bars above** as written. The tidy list for the new ten is
+   written (above).
 3. **Tier C off by default.**
 4. **Whether `seams` is announced as a carveout feature** or ships
    quietly until the new repository launches. The README has one row for
