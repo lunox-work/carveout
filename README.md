@@ -289,6 +289,7 @@ the same machine saw under 0.1%.
 | `carveout impact`             | What a change reaches: importers, changed exports, tests to run                |
 | `carveout gate`               | Hold weakened tests, CI and config edits, and new suppressions                 |
 | `carveout map`                | Which lines your agents read, from their local logs: one page and a share card |
+| `carveout seams`              | The folders as modules: which import each other in a cycle, and what to move   |
 | `carveout login`              | Optional: sign in to the Lunox platform; a token in `~/.lunox/credentials`     |
 | `carveout whoami`             | Print the account, workspace and token expiry signed in with                   |
 | `carveout logout`             | Delete the saved platform token                                                |

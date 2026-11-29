@@ -19,7 +19,7 @@ const LOCKFILES = new Set([
   "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "bun.lock", "Cargo.lock",
   "poetry.lock", "Gemfile.lock", "composer.lock", "go.sum", "Pipfile.lock", "uv.lock", "flake.lock", "mix.lock",
 ]);
-const GENERATED = /(?:\.min\.(?:js|css)|\.map|\.snap|\.tsbuildinfo|(?:^|\/)carveout-map\.html)$/;
+const GENERATED = /(?:\.min\.(?:js|css)|\.map|\.snap|\.tsbuildinfo|(?:^|\/)carveout-(?:map|seams)\.html)$/;
 /** A file past this size is generated or data, not source anyone reads. */
 const FILE_BYTES_MAX = 1024 * 1024;
 

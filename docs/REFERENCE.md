@@ -367,6 +367,7 @@ are found by name first, and the compiler confirms each one.
 | `carveout widen <dir> --entry <path>...`  | Cuts the folder again with more entry points, every other bound as it was, and carries the contributor's work so far into it (a public folder keeps its names): for a change that needs a module the slice cut.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `carveout apply <dir> <patch>`            | Brings a patch for the repository into the folder, imports rewritten; `--stubs` adds the stubs it needs. A module the patch adds past the cut's reach joins the folder as an entry, with its tests. A slice file the folder edited gets the change merged in (three-way); where the two overlap it is left as the folder had it and named (exit 7). In a folder in pseudonyms, a name the cut never saw takes its term's placeholder when that maps back byte for byte; a name still left, or a file that would not map back, is named (exit 2). A change that brings a credential is refused whole.                                                                                                                                                                                                                                                       |
 | `carveout map`                            | Which lines of the repository the coding agents' local session logs show they saw, per file and session: one HTML page (treemap, replay, slice, carve, share card) or `--json`. Reads; uploads nothing. See [what your agent saw](#also-what-your-agent-saw). |
+| `carveout seams`                          | The repository's folders as modules: which import each other in a cycle, the imports that close those cycles, and the file moves that would end them; inside files, giant functions and classes, large files and how they split, forwarding classes and re-export chains. One HTML page or `--json`. Reads; runs and moves nothing. See [the modules and the seams between them](#also-the-modules-and-the-seams-between-them). |
 | `carveout login`                          | Optional; with `whoami`, `logout`, `handoff --platform` and `patch --from`, the only commands that talk to the Lunox platform. Asks it for a device code (`POST /api/auth/device/code`, client `carveout`), prints the approval page with the code filled in (`--open` opens it), and polls at the interval the platform names, slower after `slow_down`, until the code is approved, denied or expires. Then mints a 90-day workspace token (`POST /api/v1/orgs/:orgId/tokens/cli`, asking for `workspace:read`, `sandboxes:write` and `submissions:write`; a platform that refuses the scopes is asked again without, and grants its default) in the workspace `--org <handle|id>` names, else the only one you own or administer, else the one you pick on a terminal, and saves it in `~/.lunox/credentials` (mode 600; `LUNOX_CREDENTIALS` moves it) under the platform's URL, beside duediligence's entry. Never prints the token. `--platform <url>` or `LUNOX_PLATFORM_URL` names another deployment (default `https://platform.lunox.work`).       |
 | `carveout whoami`                         | Prints the account, workspace, role and token expiry the saved token acts as. A token that expired or was revoked says to run `login` again.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `carveout logout`                         | Deletes the saved token. The platform has no route for a token to revoke itself, so it stays valid until it expires unless an owner or admin revokes it in the platform's web app.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -725,6 +726,150 @@ of 346 files, 14 edited, 3,101 of those lines inferred from shell commands.
 `carveout map` took about 1 s on each; a synthetic 50,000-file repository
 maps in 2 to 6 s (most of it counting lines), to a 0.6 MB page
 (`test/map.test.ts`).
+
+## Also: the modules and the seams between them
+
+`carveout seams` reads the import graph of the whole repository, takes its
+folders as modules, and says where they are tangled:
+
+```sh
+carveout seams                          # writes carveout-seams.html and opens it
+carveout seams --json                   # the numbers, the proposal and the lists
+carveout seams --write modules.json     # save the proposal to edit
+carveout seams --modules modules.json   # score the edited file
+```
+
+| Flag | |
+| --- | --- |
+| `--depth <n>` | How many folders under a package's source root (`src` when the file is in it, else the package's folder) make a module. Default 1; 0 makes each package one module. |
+| `--modules <file>` | Score this modules file instead of the folders. Not with `--depth`. |
+| `--write <file>` | Save the proposal as a modules file. |
+| `--out <file>` | The page (default `carveout-seams.html`). |
+| `--fallow <file>` | Add unused code and copies from [fallow](https://github.com/fallow-rs/fallow)'s output (`npx fallow --format json --quiet > fallow.json`). carveout runs no detector itself. |
+| `--json` | Print everything the page shows. Writes no page. |
+| `--no-open` | Do not open the page. |
+
+What counts:
+
+- **Source files** are scripts that are not tests, test support
+  (`test/`, `fixtures/`, `__mocks__/` and the like) or `.d.ts` files, as Git
+  lists them. Imports of the repository's own packages are followed to
+  their source, so an import between two workspaces is counted.
+- **A cycle** is a group of modules that import each other in a ring at
+  runtime. An import of types alone is counted for a module's surface and
+  for nothing else.
+- **The imports that close a cycle** are the ones pointing against an
+  order of the cycle's modules chosen to leave few of them (a heuristic,
+  not always the fewest). They are listed by file and line with the names
+  they take.
+- **Between files**, reported once: cycles, how many files a file loads at
+  runtime (median, 90th percentile, most), and files of 400 lines or more
+  with their exports and importers. Moving files changes none of these.
+
+The modules file is the contract between this command and whatever moves
+code:
+
+```json
+{
+  "version": 1,
+  "modules": [
+    { "name": "src", "folder": "src" },
+    { "name": "src/billing", "folder": "src/billing", "files": ["src/util/money.ts"] },
+    { "name": "src/shared", "folder": "src/shared", "files": ["src/log.ts", "src/ids.ts"] }
+  ]
+}
+```
+
+A module holds every source file under its `folder` that no deeper
+module's folder holds. `files` are source files that sit elsewhere and
+belong here: the moves. A folder that does not exist yet is a new module.
+The page and `--json` give the numbers twice: `before`, each file in the
+module whose folder holds it, and `after`, with the moves made.
+
+With no modules file, the proposal holds two kinds of move, and only those
+that leave fewer imports closing a cycle or fewer modules in one:
+
+- **A base for a root in a cycle.** A root's loose files that its folders
+  import, and that load none of those folders themselves, get a module of
+  their own (`shared`, or `base`, `common`, `kernel` when that is taken).
+- **A file to its only user.** A file every importer of which, at least
+  two, is in one other module moves there. What a file imports is not
+  counted, a folder's entry file never moves, and nothing moves into a
+  root's loose files.
+
+A repository with no cycle between modules gets no move. The proposal
+edits no import: the imports that still close a cycle after it are listed,
+and ending those takes moving a name or turning an import around.
+
+**Inside files**, `findings` lists kinds of mess read from each file's
+syntax, in the order to work on them. Each has a tier: who may make the
+fix. A: the engine moves text unchanged. B: a model chooses and
+TypeScript's refactoring or a check makes the edit. C: a model writes the
+code. Nothing is changed by this command.
+
+| Kind | Found when | Tier |
+| --- | --- | --- |
+| `giant-function` | 200 lines or more, not inside a function that long; or 50 branches or more in its own body. A function mostly made of string templates is data and not listed. `nested` is its lines inside nested functions | B |
+| `split-file` | A file of 400 lines or more whose importers never take some of its names together. Each part is those names and the units only they use; a unit something staying uses stays, so a part imports from the old file and never the reverse. A part needs 3 units and 60 lines, or 150 lines, and an importer | A |
+| `separable-file` | A large file with no `split-file` parts, whose exports could leave one by one (`pieces`), at least 120 lines besides the largest. Which go together is a model's choice | B |
+| `giant-class` | A class that is half or more of a file of 400 lines | C |
+| `crowded-folder` | A folder holding 20 source files or more directly, half or more of its package's. `groups`: in the folder's own imports, the files one file alone leads to (its dominator subtree), 3 files or more and at most half the folder; an entry (nothing in the folder imports it) and a file that alone leads to two groups stay. A with groups, B without | A, B |
+| `forwarding-class` | Three methods or more, at least half of them passing their parameters unchanged to one field | B |
+| `reexport-chain` | A file of re-exports only that re-exports from another such file | B |
+| `unused-export` | With `--fallow`. A when `confirmed`: the file has a source importer, none takes the name (nor the whole module, nor all of it through `export *`), and the file is not generated and is no published entry. B otherwise: it may be public API or read by name | A, B |
+| `unused-file` | With `--fallow`. `confirmed` when no source file imports it; still B, since a file loaded by name has no importer either | B |
+| `unused-dependency` | With `--fallow` | A |
+| `copies` | With `--fallow`. B when every instance is the same text ignoring spaces, in one package, three times or more; C otherwise | B, C |
+
+A unit is a top-level statement other than an import. An importer that
+takes the whole module (a side-effect import, `import()`, a namespace used
+as a value) or an `export *` in the file rules out `split-file`. An
+`export *` barrel importing the file passes names through and is not read
+as an importer, nor are imports of `type` names alone, which the graph
+does not record by name. A published entry is what a `package.json` not
+marked private names in `exports` (patterns left out), or `module`,
+`main` or `types`, read back to source through `outDir`, or from a
+bundler's `dist`, `lib`, `build`, `out`, `esm` or `cjs` folder to `src`.
+Detector findings outside source files are left out.
+
+Large files also carry `shape`: `units`, or the kind of the one unit that
+is half the file (`function`, `class`, `data`, `other`); a file 80% types
+and data is `data`. `mess` gives lines in giant functions and lines in
+large files, `before` and `after` the Tier A changes, and with `--fallow`
+the unused exports, unused files and lines in copies to merge (null
+without it).
+
+`plan` turns the Tier A findings and the moves into ordered steps:
+removed dependencies (one step per `package.json`), then `export` removed
+(one per file), then splits, then a crowded folder's groups, then the
+module moves (one per module they go to). Each step lists the files it
+`edits` (with the importers whose paths change), `moves` and `creates`,
+and the `tests` that import any of those files through any number of
+imports; a step with none needs the whole test suite. A step touching a
+file an earlier step splits or moves is left for the next run
+(`deferred`). Nothing is applied.
+
+The same from code, with no file written:
+
+```ts
+import { buildSeams, parseProposal, renderSeamsHtml } from "carveout/seams";
+
+const { seams } = buildSeams({ root: "/path/to/checkout", depth: 1 });
+seams.before.modulesInCycles; // and seams.after, seams.moves, seams.proposal
+seams.findings; // and seams.mess.before, seams.mess.after, seams.plan.steps
+```
+
+Checking a grouping a model proposes (`checkSplit`,
+`src/seams/shape.ts`) is not exported yet; the apply loop will use it.
+
+Measured on 2026-11-28:
+[sandbox-factory](https://github.com/lunox-work/sandbox-factory), 566
+source files in 54 modules, 26 of them in a cycle closed by 102 imports;
+the proposal's 22 moves and 4 new modules leave 13 of 58 in a cycle and 18
+imports closing them, in about 1 s. Applied to a scratch copy on
+2026-11-29, they left its typecheck and 4,157 tests as before, and the
+measured numbers matched (`experiments/PLAN-modules.md`, G5).
+`test/seams.test.ts` and `test/seams-shape.test.ts` cover fixtures.
 
 ## Tested on
 

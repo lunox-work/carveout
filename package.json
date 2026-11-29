@@ -56,6 +56,10 @@
       "types": "./dist/src/pseudonyms.d.ts",
       "default": "./dist/src/pseudonyms.js"
     },
+    "./seams": {
+      "types": "./dist/src/seams/index.d.ts",
+      "default": "./dist/src/seams/index.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

@@ -48,6 +48,10 @@ import { buildMap } from "./map/index.js";
 import { renderMapHtml } from "./map/html.js";
 import { formatPercent, parseSince } from "./map/model.js";
 import { CARD_SIZES, openFile, renderCardPng } from "./map/png.js";
+import { findingLines, headline, renderSeamsHtml } from "./seams/html.js";
+import { SEAMS_DEPTH_DEFAULT, buildSeams } from "./seams/index.js";
+import { isDetectorOutput } from "./seams/detector.js";
+import { parseProposal } from "./seams/model.js";
 
 const USAGE = `carveout ${CARVEOUT_VERSION}: carve a slice out of a TypeScript repository.
 
@@ -185,6 +189,25 @@ const USAGE = `carveout ${CARVEOUT_VERSION}: carve a slice out of a TypeScript r
       renders the share card (1200x630, and 1080x1350 beside it) with an
       installed Chrome or Playwright. --slice maps a hand-off of the entries
       instead: copied, stubbed, not in the folder. Reads; uploads nothing.
+
+  carveout seams [--depth N] [--modules <file>] [--write <file>] [--out <file>]
+                 [--fallow <file>] [--json] [--no-open]
+      The repository's folders as modules, and what the imports between them
+      say: which modules import each other in a cycle, the imports that close
+      those cycles, and the files that sit in one module and are another's.
+      Inside files it lists giant functions and classes, large files and how
+      they split, classes that only forward, and chains of re-exports;
+      --fallow adds unused code and copies from fallow's JSON output
+      (npx fallow --format json --quiet > fallow.json), checked against the
+      import graph. carveout runs no detector itself.
+      Writes one HTML file (default carveout-seams.html: the numbers and a
+      drawing of the modules as they are and as the proposal would leave
+      them) and opens it. --depth is how many folders under a package's
+      source root make a module (default 1; 0 is each package). --write
+      saves the proposal as a modules file ({"modules": [{"name", "folder",
+      "files"}]}, files being the ones that move in); --modules scores one
+      you or an agent edited. --json prints the numbers instead. Reads the
+      import graph; runs nothing and moves nothing.
 
   carveout where
       The folder fetched package types are cached in (CARVEOUT_HOME).
@@ -403,6 +426,9 @@ async function main(argv: readonly string[]) {
       open: { type: "boolean" },
       demo: { type: "boolean" },
       was: { type: "string", multiple: true },
+      modules: { type: "string" },
+      fallow: { type: "string" },
+      write: { type: "string" },
     },
   });
   // With negated flags read, `--no-receipt` comes back as `receipt: false`
@@ -1674,6 +1700,59 @@ async function main(argv: readonly string[]) {
         } else lines.push(`No PNG: ${first.reason} The share card is in the HTML (Share, then Download PNG).`);
       }
       process.stdout.write(`${lines.join("\n")}\n`);
+      if (values.open !== false && process.stdout.isTTY === true && process.env["CI"] === undefined) openFile(out);
+      return;
+    }
+
+    case "seams": {
+      if (positionals.length > 0) fail(`seams takes no positional arguments, not ${positionals.join(" ")}.`);
+      if (values.modules !== undefined && values.depth !== undefined) fail("--depth makes modules of folders; with --modules the file names them. Pass one.");
+      if (values.modules !== undefined && !existsSync(resolve(values.modules))) fail(`No modules file at ${values.modules}.`);
+      let detector: unknown;
+      if (values.fallow !== undefined) {
+        if (!existsSync(resolve(values.fallow))) fail(`No detector output at ${values.fallow}.`);
+        try {
+          detector = JSON.parse(readFileSync(resolve(values.fallow), "utf8"));
+        } catch {
+          fail(`${values.fallow} is not JSON. Write it with: npx fallow --format json --quiet > ${values.fallow}`);
+        }
+        if (!isDetectorOutput(detector)) fail(`${values.fallow} is not fallow's output. Write it with: npx fallow --format json --quiet > ${values.fallow}`);
+      }
+      const began = Date.now();
+      const { seams } = buildSeams({
+        root: repo,
+        ...(values.modules === undefined
+          ? { depth: integer(values.depth, "depth", SEAMS_DEPTH_DEFAULT) }
+          : { proposal: parseProposal(readFileSync(resolve(values.modules), "utf8")) }),
+        ...(detector === undefined ? {} : { detector }),
+      });
+      const shown = (path: string) => (relative(process.cwd(), path).startsWith("..") ? path : relative(process.cwd(), path));
+      const wrote: string[] = [];
+      if (values.write !== undefined) {
+        const file = resolve(values.write);
+        writeFileSync(file, `${JSON.stringify(seams.proposal, null, 2)}\n`);
+        wrote.push(`Wrote the proposal to ${shown(file)}; edit it and pass it back with --modules.`);
+      }
+      if (values.json === true) {
+        print(seams);
+        return;
+      }
+      const out = resolve(values.out ?? "carveout-seams.html");
+      writeFileSync(out, renderSeamsHtml(seams));
+      const [first = "", ...rest] = headline(seams);
+      process.stdout.write(
+        [
+          `carveout seams: ${first}`,
+          ...rest.map((line) => `  ${line}`),
+          ...seams.moves.slice(0, 12).map((move) => `    ${move.file}: ${move.from} -> ${move.to}`),
+          ...(seams.moves.length > 12 ? [`    and ${seams.moves.length - 12} more`] : []),
+          ...(seams.unknown.length > 0 ? [`  Not source files here, left out: ${seams.unknown.slice(0, 8).join(", ")}${seams.unknown.length > 8 ? ", ..." : ""}`] : []),
+          ...findingLines(seams),
+          ...wrote,
+          `Wrote ${shown(out)} in ${((Date.now() - began) / 1000).toFixed(1)} s. Nothing was run or moved.`,
+          "",
+        ].join("\n"),
+      );
       if (values.open !== false && process.stdout.isTTY === true && process.env["CI"] === undefined) openFile(out);
       return;
     }
