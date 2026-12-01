@@ -140,7 +140,7 @@ function stripToolBlocks(work) {
 function guardHooks(cli, item, prepared, out) {
   const baseline = join(dirname(prepared.dir), "seams-base.json");
   if (!existsSync(baseline)) {
-    const read = carveout(cli, ["seams", prepared.dir, "--json", "--no-open"]);
+    const read = carveout(cli, ["seams", "--json", "--no-open"], { cwd: prepared.dir });
     if (read.code !== 0) throw new Error(`${item.slug}: seams failed on the template:\n${read.stderr}`);
     writeFileSync(baseline, read.stdout);
   }
