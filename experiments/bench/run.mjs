@@ -39,6 +39,11 @@ import { ARMS, BENCH, CASES, allowedOf, cutSlice, hiddenOf, specOf, template, wi
 import { WORK_ROOT, claude, discard, peeks } from "./lib.mjs";
 import { codex } from "./codex.mjs";
 
+// APFS clones on macOS, reflinks where the filesystem has them elsewhere.
+const CLONE = process.platform === "darwin" ? ["-c"] : ["--reflink=auto"];
+/** The whole repository, without or with the Phase 9 guard as a Stop hook. */
+const isFull = (arm) => arm === "full" || arm === "full-guard";
+
 const RESULTS = process.env.BENCH_RESULTS ?? join(HERE, "results", "bench.jsonl");
 const tag = process.env.BENCH_TAG ?? "";
 const RUNS = join(WORK, "bench", tag === "" ? "runs" : `runs-${tag}`);
@@ -48,7 +53,7 @@ const option = (name, fallback) => {
   const at = args.indexOf(name);
   return at === -1 ? fallback : args[at + 1];
 };
-const valued = new Set(["--arms", "--runs", "--model", "--concurrency", "--backend", "--brief"]);
+const valued = new Set(["--arms", "--runs", "--model", "--concurrency", "--backend", "--brief", "--isolation"]);
 const slugs = args.filter((arg, i) => !arg.startsWith("--") && !valued.has(args[i - 1]));
 const arms = option("--arms", "full,slice-seam").split(",");
 const runs = Number(option("--runs", "2"));
@@ -64,9 +69,13 @@ if (!["claude", "codex"].includes(backend)) throw new Error(`unknown backend ${b
 if (backend === "codex" && (tag === "" || !process.env.BENCH_RESULTS || !args.includes("--model"))) throw new Error("Codex runs require BENCH_TAG, BENCH_RESULTS and an explicit --model");
 if (backend === "codex" && concurrency !== 1) throw new Error("Codex sessions require --concurrency 1 until concurrent isolation is verified");
 for (const arm of arms) if (!ARMS.includes(arm)) throw new Error(`unknown arm ${arm}`);
+// Phase 9: every arm of the run in the hook-capable isolation (bench/lib.mjs).
+const isolation = option("--isolation", "safe");
+if (!["safe", "hooks"].includes(isolation)) throw new Error(`unknown isolation ${isolation}`);
+if (arms.includes("full-guard") && (isolation !== "hooks" || tag === "" || !process.env.BENCH_RESULTS)) throw new Error("full-guard requires --isolation hooks, BENCH_TAG and BENCH_RESULTS of its own");
 
 function brief(item, arm) {
-  const text = readFileSync(join(BENCH, "prompts", arm === "full" ? "full.md" : "slice.md"), "utf8");
+  const text = readFileSync(join(BENCH, "prompts", isFull(arm) ? "full.md" : "slice.md"), "utf8");
   return text
     .replaceAll("{{package}}", item.package)
     .replaceAll("{{allowed}}", allowedOf(item).map((path) => `\`${path}\``).join(", "))
@@ -122,22 +131,40 @@ function stripToolBlocks(work) {
 }
 
 
+/**
+ * Phase 9's guard: carveout as the agent's Stop hook (guard-hook.mjs).
+ * `carveout gate` on the change, and `carveout seams` against the
+ * template's own reading at B, the baseline written once per template.
+ * Each time the hook holds, it appends a line to the run's guard.jsonl.
+ */
+function guardHooks(cli, item, prepared, out) {
+  const baseline = join(dirname(prepared.dir), "seams-base.json");
+  if (!existsSync(baseline)) {
+    const read = carveout(cli, ["seams", prepared.dir, "--json", "--no-open"]);
+    if (read.code !== 0) throw new Error(`${item.slug}: seams failed on the template:\n${read.stderr}`);
+    writeFileSync(baseline, read.stdout);
+  }
+  const command = [process.execPath, join(BENCH, "guard-hook.mjs"), cli.bin, baseline, join(out, "guard.jsonl")].map((part) => `'${part}'`).join(" ");
+  return { Stop: [{ hooks: [{ type: "command", command, timeout: 120 }] }] };
+}
+
 /** The session, and the change it leaves, from a copy of the template. */
 async function session(cli, item, arm, n, prepared) {
   const out = join(RUNS, item.slug, `${arm}-${model}`, String(n));
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   const work = mkdtempSync(join(WORK_ROOT, `${item.slug}-${arm}-${n}-`));
-  execFileSync("cp", ["-c", "-R", `${prepared.dir}/.`, work]);
+  execFileSync("cp", [...CLONE, "-R", `${prepared.dir}/.`, work]);
   const transcript = join(out, "transcript.jsonl");
   try {
-    const agent = await (backend === "codex" ? codex : claude)({ cwd: work, text: brief(item, arm), transcript, model });
+    const hooks = arm === "full-guard" ? guardHooks(cli, item, prepared, out) : undefined;
+    const agent = await (backend === "codex" ? codex : claude)({ cwd: work, text: brief(item, arm), transcript, model, hooks, isolation });
     if (agent.apiError === "usage_limit_reached" || /usage limit/i.test(agent.stderr)) return { limited: true };
     if (!agent.ok) return { failed: true, agent, out };
     const change = join(out, "change.patch");
     let patch = null;
     let toolWrites = [];
-    if (arm === "full") {
+    if (isFull(arm)) {
       toolWrites = stripToolBlocks(work);
       git(work, ["add", "-A"]);
       writeFileSync(change, git(work, ["diff", "--cached", "--binary", "--full-index", "--no-renames"]));
@@ -147,7 +174,7 @@ async function session(cli, item, arm, n, prepared) {
       delete patch.diff;
       // The slice as the agent left it, for the in-slice verdict.
       rmSync(join(out, "slice"), { recursive: true, force: true });
-      execFileSync("cp", ["-c", "-R", work, join(out, "slice")]);
+      execFileSync("cp", [...CLONE, "-R", work, join(out, "slice")]);
       rmSync(join(out, "slice", "node_modules"), { recursive: true, force: true });
     }
     const seen = backend === "codex" ? null : peeks(transcript, work);
@@ -175,7 +202,7 @@ function judgeRun(cli, item, arm, prepared, ran) {
     mkdirSync(dirname(join(into, hidden.path)), { recursive: true });
     writeFileSync(join(into, hidden.path), readFileSync(hidden.from));
   }
-  if (arm !== "full") {
+  if (!isFull(arm)) {
     // In the slice: the change and the hidden suite, as one patch at B,
     // so a test of a module the change adds finds it.
     const agentSlice = join(ran.out, "slice");
@@ -184,7 +211,7 @@ function judgeRun(cli, item, arm, prepared, ran) {
     // time to the agent's edited folder can leave additions unresolved.
     const slice = join(ran.out, "judged-slice");
     rmSync(slice, { recursive: true, force: true });
-    execFileSync("cp", ["-c", "-R", prepared.dir, slice]);
+    execFileSync("cp", [...CLONE, "-R", prepared.dir, slice]);
     const judged = join(ran.out, "judged.patch");
     git(into, ["add", "-A"]);
     // The install cache marker belongs to the harness, not to the change.
@@ -286,6 +313,7 @@ async function main() {
           run: n,
           cli: cli.id,
           ...(briefKind === "spec" ? {} : { brief: briefKind }),
+          ...(isolation === "safe" ? {} : { isolation }),
           setup: { setupMs: used.setupMs, ...(used.files === undefined ? {} : { files: used.files, cutMs: used.cutMs, entries: used.entries, baseline: used.baseline }) },
           agent: ran.agent ?? null,
           patch: ran.patch ?? null,

@@ -16,7 +16,8 @@ const tag = () => process.env.BENCH_TAG ?? "";
 const templates = () => join(WORK, "bench", tag() === "" ? "templates" : `templates-${tag()}`);
 // slice-plan (E7, the agent naming the entries from the whole repository)
 // was retired 2026-11-06; its rows remain in results/.
-export const ARMS = ["full", "slice-seam", "slice-diff"];
+// full-guard (Phase 9) starts from the full template; only its session differs.
+export const ARMS = ["full", "full-guard", "slice-seam", "slice-diff"];
 
 export const source = () => cloneOf("sandbox-factory", tag() === "" ? "bench-base" : `${tag()}-base`);
 export const baseOf = (item) => git(source(), ["rev-parse", `${item.commit}^`]).trim();
@@ -80,7 +81,8 @@ export function liveOf(repo, base, item) {
 }
 
 /** The workdir every run of a case and arm starts from, made once. */
-export function template(cli, item, arm) {
+export function template(cli, item, requested) {
+  const arm = requested === "full-guard" ? "full" : requested;
   // A slice is the CLI's output: one template per build of it. A full
   // template is the repository at B: a run on the same corpus under another
   // tag may share one (`BENCH_FULL_TEMPLATES=<dir>`) rather than install it.

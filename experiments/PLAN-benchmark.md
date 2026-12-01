@@ -447,6 +447,50 @@ yield E8e); then E6c; then E8c, E8f's runs, E8g. Each model arm resumes
 rather than restarts. `memory_pressure` is checked before each, one
 model run at a time under 40% free.
 
+## Phase 9: the guard against mess (registered 2026-12-01, before any data)
+
+Phases 5 to 8 asked whether a slice makes an agent cheaper or more
+accurate; it did not. Phase 9 asks a different question, of the tools
+that read a change in the repository: does carveout, as the agent's Stop
+hook, cut the structural mess an agent's change adds, without costing
+acceptance? It is measured against published numbers: agent adoption
+adds 41% to code complexity and 30% to static-analysis warnings
+(He et al., MSR '26, arXiv 2511.04427), duplication rises (GitClear
+2026), and agent code erodes in about 8 of 10 long runs (SlopCodeBench,
+arXiv 2603.24755).
+
+**E9: `full` against `full-guard`.** The E6b corpus (the 20 cases of E8a's
+table) × 2 arms × 3 runs on Haiku 5.5, briefed with the confirmed spec,
+judged as E6b. `full` is the repository at B as before. `full-guard` is
+the same template and brief with `bench/guard-hook.mjs` as the Stop hook:
+`carveout gate` and `carveout seams` against the template's reading at B,
+sent back to the agent once per stop. `--safe-mode` turns hooks off, so
+both arms run with `--isolation hooks` (no user or project settings, no
+skills, commands or MCP servers; `bench/lib.mjs`); the hook is the only
+difference. E6b's rows are not pooled with these: the isolation differs.
+
+**Measures.** `e9-measure.mjs`, which reads neither `seams` nor `gate`:
+decision points added, functions over 10 added, source lines added and
+duplicate lines added (5-line windows), over the changed source files of
+the case's package, for every run with a change and for the case's real
+commit.
+
+| Bar | Pass when |
+| --- | --- |
+| G1 complexity | Decision points added, pooled over all runs with a change, `full-guard` at most 75% of `full`, and lower in more cases than higher (case medians) |
+| G2 duplication | Duplicate lines added, pooled, `full-guard` at most 75% of `full`. Unavailable when `full` adds fewer than 20 in total |
+| G3 acceptance | `full-guard` minus `full`, one-sided 95% Newcombe lower bound above -10 points (`analyze.mjs --arm full-guard`) |
+
+Reported, no bar: input tokens and cost per arm; how often the guard held
+and on what; source lines and functions over 10 added; `full` against the
+real commit on every measure (how much more an agent adds than the
+developer who made the change); gate holds left in `full`'s final change.
+
+**Order.** A pilot first (3 cases × 2 arms × 1 run, `BENCH_TAG=e9-pilot`,
+nothing counted) checks that the hook fires and the measures compute.
+Then the run, `BENCH_TAG=e9`, results in `results/bench-e9.jsonl` and
+`results/e9-measure.jsonl`. Every bar is reported as it falls.
+
 ## Confounds, and how each is handled
 
 - **The seam names where to work.** The slice saves searching that the

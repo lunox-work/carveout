@@ -11,6 +11,13 @@
 // - the same paths denied to the file tools by permission rules;
 // - no CLAUDE.md, skills, plugins, hooks or MCP servers (`--safe-mode`,
 //   `--strict-mcp-config`).
+//
+// Phase 9 needs a Stop hook, and `--safe-mode` turns hooks off. With
+// `isolation: "hooks"` a session instead loads no user or project settings
+// (`--setting-sources local`; a workdir has no local settings), no skills
+// or commands, no MCP servers, and none of the extra CLAUDE.md directories
+// this machine's environment names. Both Phase 9 arms run this way, so the
+// hook is the only difference between them.
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -143,14 +150,15 @@ export function toolStats(lines) {
  * Resolves with what the result line says; never rejects on the session's
  * own failure.
  */
-export async function claude({ cwd, text, transcript, model }) {
+export async function claude({ cwd, text, transcript, model, hooks, isolation = "safe" }) {
+  if (hooks !== undefined && isolation !== "hooks") throw new Error("A hook needs isolation: \"hooks\"; --safe-mode would turn it off.");
   const argv = [
     "-p",
     text,
     "--output-format",
     "stream-json",
     "--verbose",
-    "--safe-mode",
+    ...(isolation === "hooks" ? ["--setting-sources", "local"] : ["--safe-mode"]),
     "--strict-mcp-config",
     "--no-chrome",
     "--disable-slash-commands",
@@ -161,7 +169,7 @@ export async function claude({ cwd, text, transcript, model }) {
     "--max-budget-usd",
     String(SESSION_BUDGET_USD),
     "--settings",
-    JSON.stringify(sessionSettings(cwd)),
+    JSON.stringify({ ...sessionSettings(cwd), ...(hooks === undefined ? {} : { hooks }) }),
     "--model",
     model ?? DEFAULT_MODEL,
   ];
@@ -171,7 +179,7 @@ export async function claude({ cwd, text, transcript, model }) {
   return new Promise((resolve) => {
     // Sessions bill the signed-in subscription: an API key in the
     // environment would take precedence, so none is passed.
-    const { ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, ...env } = process.env;
+    const { ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD, CLAUDE_ADDITIONAL_DIRECTORIES, ...env } = process.env;
     const child = spawn(claudeBin(), argv, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
     const chunks = [];
     let stderr = "";
