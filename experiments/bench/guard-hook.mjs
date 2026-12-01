@@ -21,7 +21,11 @@ import { appendFileSync, readFileSync } from "node:fs";
 
 const [cliBin, baselinePath, logPath] = process.argv.slice(2);
 const event = JSON.parse(readFileSync(0, "utf8") || "{}");
-const cwd = event.cwd ?? process.cwd();
+// The agent's shell may stand in a package: read the whole workdir, its
+// Git root, as the baseline was read.
+const shell = event.cwd ?? process.cwd();
+const top = spawnSync("git", ["-C", shell, "rev-parse", "--show-toplevel"], { encoding: "utf8" });
+const cwd = top.status === 0 ? top.stdout.trim() : shell;
 const record = (line) => appendFileSync(logPath, `${JSON.stringify({ at: new Date().toISOString(), ...line })}\n`);
 
 if (event.stop_hook_active === true) {
