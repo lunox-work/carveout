@@ -1308,3 +1308,58 @@ a control: the token saving does not appear (Phase 5, E6c, E8c), the
 judge is not faster (E8e), and a weaker model does as well in the
 repository as in the slice (E8f). The one mergeback number from model
 runs (E6c) sits above the 2% bar on a rule since fixed and not re-run.
+
+## Phase 9: the guard against mess
+
+Registered in [PLAN-benchmark.md](PLAN-benchmark.md), Phase 9, on
+2026-12-01 before any data. The E6b corpus (20 cases) × `full` and
+`full-guard` × 3 runs on Haiku 5.5, both arms with `--isolation hooks`.
+`full-guard` adds `bench/guard-hook.mjs` as the Stop hook: `carveout gate`
+and `carveout seams` against the template at B, sent back once per stop.
+Measured by `e9-measure.mjs`, which reads neither. CLI `dist:0df2109b8cf6`
+(the `src/` of `4f7fc3e`, unchanged by Phase 9); 2026-12-01 01:46 to 03:48 UTC, interrupted once by
+a container restart after 15 rows and resumed; $3.11 in all (`full`
+$1.53, `full-guard` $1.58). Data: `results/bench-e9.jsonl`,
+`results/e9-measure.jsonl`, `results/e9-gate.jsonl` (`e9-gate.mjs`); the pilot's rows,
+nothing counted, in `results/bench-e9-pilot.jsonl`.
+
+**The pilot found a guard defect, fixed before the run** (`d47682c`): an
+agent standing in `packages/core` had the hook read that package alone
+against a whole-repository baseline, so every file looked new.
+
+| Bar | Result | Verdict |
+| --- | --- | --- |
+| G1 complexity: decision points added, `full-guard` at most 75% of `full`, lower in more cases | 892 against 884 (101%); lower in 3 cases, higher in 3 | **fail** |
+| G2 duplication: duplicate lines added at most 75% | 129 against 161 (80%) | **fail** |
+| G3 acceptance: lower bound above -10 points | 50 of 60 against 51 of 60, -1.7 points, bound -12.8 | **fail** |
+
+Reported, no bar:
+
+- **The guard spoke in 20 of 60 runs**: 14 on gate holds alone (tests whose
+  assertions or setup the change rewrote, one `@ts-ignore`), 6 on mess
+  (giant functions grown by 10 lines or more, a new ring of files, a new
+  re-export chain). Gate holds in the final change: 9 of 60 runs with the
+  guard, 11 of 58 without. The real commits draw a hold in 18 of 20 cases,
+  since the developer's own change rewrites its tests: on this corpus a
+  hold is a question for a reviewer, as the README says, not a sign of mess.
+- **Cost.** Median input 497k against 431k tokens (+15%), median cost
+  $0.020 against $0.018, 15 turns against 13; input higher in 14 of 20
+  cases.
+- **Agents against the developer, same ticket** (case medians, summed over
+  the 20 cases): decision points 301 against the commit's 276 (+9%);
+  duplicate lines 65 against 29, in 4 cases; source lines 3,990 against
+  4,811 (17% fewer); functions over 10: 3 against 3. Complexity follows
+  the ticket: the agent's count is within a few points of the commit's in
+  every case.
+
+**What Phase 9 says.** On single tickets briefed with a confirmed spec,
+an agent adds about as much structure as the developer did, so there is
+little mess for a guard to prevent, and carveout as a Stop hook prevented
+none that this measure sees: complexity unchanged, duplication 20% lower on
+small counts (161 lines in all) and short of the bar, acceptance and cost
+slightly worse. The published numbers it was set against (He et al.'s
++41% complexity, SlopCodeBench's erosion) come from months of adoption and
+from agents extending their own code across many checkpoints; one ticket
+at a time on a spec that names the design is not that setting. A test of
+the guard there needs a long-horizon corpus: a TypeScript project an agent
+extends across many specs, the guard's numbers read at each checkpoint.
